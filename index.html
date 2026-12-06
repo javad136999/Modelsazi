@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10191b">
+  <meta name="description" content="سامانه غربالگری و ترسیم پراکنش آلودگی هوا در عسلویه بر پایه منابع ثبت‌شده توسط کاربر و داده هواشناسی آنلاین">
+  <title>مدلسازی آلودگی هوای عسلویه</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 44 44" fill="none"><path d="M8 34V22l8-5v17M18 34V12l8-5v27M28 34V19l8-4v19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 37h32" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="32.5" cy="8.5" r="3.5" fill="#D9EF78"/></svg>
+        </div>
+        <div>
+          <div class="brand-kicker">سامانهٔ پایش و مدل‌سازی محیطی</div>
+          <h1>مدلسازی آلودگی هوای عسلویه</h1>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span class="mode-pill"><span class="pulse-dot"></span> مدل غربالگری</span>
+        <span class="city-coordinate">عسلویه <span class="meta-divider">/</span> ۲۷٫۴۷۴۷° شمالی، ۵۲٫۶۱۲۲° شرقی</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="control-rail" aria-label="کنترل‌های مدل">
+        <section class="weather-card">
+          <div class="section-head weather-head">
+            <div>
+              <span class="eyebrow">شرایط جوی آنلاین</span>
+              <h2>هواشناسی مدل</h2>
+            </div>
+            <button class="icon-button" id="refreshWeather" type="button" aria-label="به‌روزرسانی هواشناسی" title="به‌روزرسانی">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg>
+            </button>
+          </div>
+          <div id="weatherStatus" class="weather-status">در حال دریافت دادهٔ هواشناسی…</div>
+          <div class="wind-summary">
+            <div class="wind-compass" id="windCompass" aria-hidden="true"><span>N</span><i></i></div>
+            <div class="wind-reading"><strong id="windSpeed">—</strong><span>متر بر ثانیه</span><small id="windDirection">جهت باد: —</small></div>
+            <div class="weather-divider"></div>
+            <div class="temperature-reading"><strong id="temperature">—</strong><span>دما °C</span><small id="humidity">رطوبت —</small></div>
+          </div>
+          <div class="weather-foot"><span class="weather-source-dot"></span><span>برآورد هواشناسی، نه اندازه‌گیری ایستگاهی</span></div>
+        </section>
+
+        <section class="source-section">
+          <div class="section-head source-head">
+            <div>
+              <span class="eyebrow">ورودی‌های کاربر</span>
+              <h2>منابع انتشار <span class="count-badge" id="sourceCount">۰</span></h2>
+            </div>
+            <button class="text-button" id="addSourceManual" type="button">
+              <span class="plus-mark">+</span> افزودن
+            </button>
+          </div>
+          <p class="section-note">هیچ منبع یا نرخ انتشاری از پیش ثبت نشده است. جای منابع را روی نقشه مشخص کنید.</p>
+          <button class="primary-button" id="placeSourceButton" type="button" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            <span>انتخاب محل روی نقشه</span>
+          </button>
+          <div class="source-list" id="sourceList" aria-live="polite">
+            <div class="empty-state" id="emptySources">
+              <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 44 44"><path d="M22 5v34M5 22h34"/><circle cx="22" cy="22" r="14"/><circle cx="22" cy="22" r="3"/></svg></div>
+              <strong>هنوز منبعی ثبت نشده</strong>
+              <span>برای شروع، یک نقطهٔ انتشار را روی نقشه یا با مختصات اضافه کنید.</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="model-panel">
+          <div class="section-head model-head">
+            <div>
+              <span class="eyebrow">لایهٔ محاسباتی</span>
+              <h2>آلایندهٔ نمایشی</h2>
+            </div>
+          </div>
+          <label class="select-wrap" for="pollutantFilter">
+            <span class="sr-only">انتخاب آلاینده</span>
+            <select id="pollutantFilter">
+              <option value="PM25">ذرات معلق PM₂.₅</option>
+              <option value="SO2">دی‌اکسید گوگرد SO₂</option>
+              <option value="NOX">اکسیدهای نیتروژن NOₓ</option>
+              <option value="VOC">ترکیبات آلی فرّار VOC</option>
+              <option value="CO">مونوکسید کربن CO</option>
+            </select>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+          </label>
+          <div class="model-note"><span class="info-mark">i</span><span>پراکنش گوسیِ ساده‌شده با فرض پایداری خنثی جو. فاقد توپوگرافی، ساختمان‌ها، واکنش شیمیایی و رسوب‌گذاری است.</span></div>
+          <div class="model-readout" id="modelReadout">
+            <div class="readout-title">برآورد روی محور باد</div>
+            <div class="readout-row"><span>۵۰۰ متر</span><strong id="conc500">—</strong></div>
+            <div class="readout-row"><span>۱ کیلومتر</span><strong id="conc1000">—</strong></div>
+            <div class="readout-row"><span>۲ کیلومتر</span><strong id="conc2000">—</strong></div>
+            <small>غلظت سطح زمین، µg/m³ · تخمین غربالگری</small>
+          </div>
+        </section>
+
+        <section class="data-tools">
+          <button class="quiet-button" id="exportData" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v4h14v-4"/></svg>خروجی JSON</button>
+          <button class="quiet-button" id="importDataButton" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M5 17v4h14v-4"/></svg>ورود JSON</button>
+          <input id="importFile" type="file" accept="application/json,.json" hidden>
+        </section>
+        <p class="local-storage-note">داده‌ها فقط در همین مرورگر ذخیره می‌شوند؛ برای انتقال یا پشتیبان‌گیری از JSON استفاده کنید.</p>
+      </aside>
+
+      <section class="map-stage" aria-label="نقشهٔ مدل‌سازی عسلویه">
+        <div class="map-top-controls">
+          <div class="map-caption"><span class="map-live-dot"></span><strong>نقشهٔ منطقه</strong><small id="mapStatus">آمادهٔ نمایش</small></div>
+          <div class="map-actions">
+            <button class="map-action" id="zoomToSources" type="button" title="نمایش منابع ثبت‌شده"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.7"/><path d="m16 16 4.5 4.5M10.8 7.5v6.6M7.5 10.8h6.6"/></svg></button>
+            <button class="map-action" id="mapTypeButton" type="button" title="تغییر نمای نقشه"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 6-3 6 3 6-3v13l-6 3-6-3-6 3V7Z"/><path d="M9 4v13m6-10v13"/></svg></button>
+          </div>
+        </div>
+        <div id="map" class="map-canvas" role="application" aria-label="نقشهٔ تعاملی Google Maps"></div>
+        <div id="mapKeyNotice" class="map-key-notice" hidden>
+          <div class="notice-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg></div>
+          <strong>کلید Google Maps هنوز تنظیم نشده</strong>
+          <span>برای نمایش نقشه در Vercel، متغیر <code>GOOGLE_MAPS_API_KEY</code> را تنظیم کنید. تا آن زمان می‌توانید منابع را با واردکردن مختصات ثبت کنید.</span>
+          <button class="outline-button" id="addWithCoordinates" type="button">ثبت منبع با مختصات</button>
+        </div>
+        <div class="map-legend" id="mapLegend">
+          <div class="legend-heading"><span class="legend-swatch source-swatch"></span>نقطهٔ انتشار ثبت‌شده</div>
+          <div class="legend-heading"><span class="legend-swatch plume-swatch"></span>محدودهٔ محاسبه‌شدهٔ مدل</div>
+          <div class="legend-scale"><span>۱۰</span><i></i><span>۱</span><i></i><span>۰٫۱ µg/m³</span></div>
+          <small>مرزهای نمایشی مدل هستند، نه حدود مجاز یا پایش واقعی.</small>
+        </div>
+        <div class="map-attribution">نقشه: Google Maps · هواشناسی: Open-Meteo</div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>نسخهٔ غربالگری — برای تصمیم‌گیری مقرراتی یا ایمنی عملیاتی کافی نیست.</span>
+      <span>دادهٔ هواشناسی Open-Meteo · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">منبع و انتساب</a></span>
+    </footer>
+  </div>
+
+  <dialog id="sourceDialog" class="source-dialog">
+    <form id="sourceForm" method="dialog">
+      <div class="dialog-head">
+        <div><span class="eyebrow">ثبت دادهٔ منبع</span><h2 id="dialogTitle">افزودن منبع انتشار</h2></div>
+        <button class="icon-button close-dialog" type="button" id="closeDialog" aria-label="بستن"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="form-grid">
+        <label class="field field-wide"><span>نام یا شناسهٔ منبع</span><input id="sourceName" name="name" required maxlength="80" placeholder="مثلاً شناسهٔ داخلی شما"></label>
+        <label class="field"><span>نوع منبع</span><select id="sourceKind" name="kind"><option value="flare">فلر</option><option value="stack">دودکش</option><option value="pond">حوضچهٔ پساب</option><option value="tank">مخزن</option><option value="process">واحد فرایندی</option><option value="other" selected>سایر</option></select></label>
+        <label class="field"><span>ارتفاع رهاسازی (متر)</span><input id="releaseHeight" name="heightM" type="number" min="0" max="1000" step="0.1" value="0" required></label>
+        <div class="field field-wide">
+          <div class="field-row-label"><span>نرخ انتشار برای هر آلاینده</span><button id="addEmissionRow" class="mini-add" type="button">+ افزودن آلاینده</button></div>
+          <div id="emissionRows" class="emission-rows"></div>
+          <small class="field-hint">نرخ جرمی را با واحد گرم بر ثانیه وارد کنید. دادهٔ واقعی را از منبع معتبر خودتان ثبت کنید.</small>
+        </div>
+        <label class="field"><span>عرض جغرافیایی</span><input id="sourceLat" name="lat" type="number" step="0.000001" required></label>
+        <label class="field"><span>طول جغرافیایی</span><input id="sourceLng" name="lng" type="number" step="0.000001" required></label>
+        <label class="field field-wide"><span>یادداشت (اختیاری)</span><textarea id="sourceNotes" name="notes" rows="2" maxlength="500" placeholder="منبع داده، زمان برداشت یا توضیح تکمیلی"></textarea></label>
+      </div>
+      <div id="formError" class="form-error" role="alert" hidden></div>
+      <div class="dialog-actions"><button class="danger-button" type="button" id="deleteSourceButton" hidden>حذف منبع</button><span class="dialog-spacer"></span><button class="outline-button" type="button" id="cancelDialog">انصراف</button><button class="primary-button save-source" type="submit">ذخیرهٔ منبع</button></div>
+      <input id="sourceId" type="hidden">
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
