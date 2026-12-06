@@ -27,7 +27,7 @@ export default async function handler(req, res) {
     if (!upstream.ok || payload.error) {
       return res.status(upstream.status >= 400 ? upstream.status : 502).json({ error: payload.reason || payload.error || 'دریافت دادهٔ هواشناسی ناموفق بود.' });
     }
-    return res.status(200).json({ current: payload.current, units: payload.current_units, time: payload.current?.time, source: 'Open-Meteo' });
+    return res.status(200).json({ current: payload.current, units: payload.current_units, time: payload.current?.time, coordinates: { latitude: payload.latitude, longitude: payload.longitude }, source: 'Open-Meteo' });
   } catch {
     return res.status(502).json({ error: 'ارتباط با سرویس هواشناسی برقرار نشد. بعداً دوباره تلاش کنید.' });
   }

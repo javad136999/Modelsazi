@@ -148,7 +148,8 @@ async function refreshWeather() {
     $('#humidity').textContent = `رطوبت ${fmt(w.relative_humidity_2m, 0)}٪`;
     $('#windDirection').textContent = `باد از ${windName(w.wind_direction_10m)} · ${fmt(w.wind_direction_10m, 0)}°`;
     $('#windCompass i').style.transform = `rotate(${(Number(w.wind_direction_10m) + 180) % 360}deg)`;
-    status.textContent = `به‌روزرسانی ${new Date(data.time || Date.now()).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })} · دادهٔ مدل`;
+    const grid = data.coordinates ? ` · سلول نزدیک ${fmt(data.coordinates.latitude, 3)}°، ${fmt(data.coordinates.longitude, 3)}°` : '';
+    status.textContent = `به‌روزرسانی ${new Date(data.time || Date.now()).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })} · دادهٔ مدل${grid}`;
     if (state.mapReady) drawWindArrow();
     drawModel();
   } catch (error) {

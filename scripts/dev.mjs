@@ -16,7 +16,7 @@ async function weather(res) {
     const response = await fetch(`${endpoint}?${params.toString()}`, { headers: { Accept: 'application/json' } });
     const data = await response.json();
     if (!response.ok || data.error) return json(res, response.status || 502, { error: data.reason || data.error || 'دریافت هواشناسی ناموفق بود.' });
-    return json(res, 200, { current: data.current, units: data.current_units, time: data.current?.time, source: 'Open-Meteo' });
+    return json(res, 200, { current: data.current, units: data.current_units, time: data.current?.time, coordinates: { latitude: data.latitude, longitude: data.longitude }, source: 'Open-Meteo' });
   } catch { return json(res, 502, { error: 'ارتباط با سرویس هواشناسی برقرار نشد.' }); }
 }
 function json(res, status, body) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); }
