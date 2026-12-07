@@ -1,13 +1,9 @@
-# Air pollution modeling portal: implementation source notes
 
-## Initial map center
-- Asaluyeh coordinates: 27.47466° N, 52.61222° E (city center, not industrial-source locations).
-- Source: Apple Maps place details, https://maps.apple.com/place?auid=4857626033413758780
-- Use only as initial map center. Do not pre-populate or label actual industrial emission sources without coordinates/data from the user.
+## Map background
+- Leaflet stable distribution is locally bundled from npm, avoiding a runtime JavaScript CDN dependency: https://leafletjs.com/examples/quick-start/
+- OpenStreetMap standard tiles are loaded only for the visible interactive view from https://tile.openstreetmap.org/{z}/{x}/{y}.png. Official policy: https://operations.osmfoundation.org/policies/tiles/
+- Keep visible attribution, browser Referer, and normal browser caching; do not prefetch or bulk-download. Public tile service is best-effort with no SLA; for sustained/high-volume commercial traffic, select a suitable hosted provider or self-host.
 
-## Weather data
-- Open-Meteo Forecast API docs: https://open-meteo.com/en/docs
-- Current conditions include `temperature_2m`, `relative_humidity_2m`, `wind_speed_10m`, `wind_direction_10m`, `cloud_cover`, `pressure_msl`, `weather_code`; hourly variables also include `shortwave_radiation`. Wind speed docs permit units km/h, m/s, mph, knots; request `wind_speed_unit=ms` for model calculation.
-- Open-Meteo says 10 m wind is a standard level; current conditions are based on 15-minute model data. These are weather-model estimates, not an on-site monitoring station.
-- Attribution/licensing & limits: https://open-meteo.com/en/pricing
-- The free/open-access API is restricted to non-commercial use, with documented 10,000 calls/day and no uptime guarantee. Commercial use needs a paid API plan/customer endpoint and API key. Use free endpoint only for evaluation/prototyping, show attribution, and document commercial licensing requirements before operational deployment.
+## Weather access status
+- Open-Meteo pricing and access terms: https://open-meteo.com/en/pricing. Its free endpoint is non-commercial/evaluation only; operational commercial use requires a commercial plan and customer API key.
+- MET Norway Locationforecast is a global alternative documented at https://api.met.no/doc/locationforecast/HowTO and data license information at https://api.met.no/doc/License. Its service terms at https://docs.api.met.no/doc/TermsOfService.html require an identifying User-Agent, coordinate precision of at most four decimals, caching, attribution, and acceptance by a human authority. It has not been enabled pending authorized acceptance of those terms.

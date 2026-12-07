@@ -9,7 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/styles.css">
+  <script defer src="/vendor/leaflet/leaflet.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -120,11 +122,11 @@
             <button class="map-action" id="mapTypeButton" type="button" title="تغییر نمای نقشه"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 6-3 6 3 6-3v13l-6 3-6-3-6 3V7Z"/><path d="M9 4v13m6-10v13"/></svg></button>
           </div>
         </div>
-        <div id="map" class="map-canvas" role="application" aria-label="نقشهٔ تعاملی Google Maps"></div>
+        <div id="map" class="map-canvas" role="application" aria-label="نقشهٔ تعاملی منطقهٔ عسلویه"></div>
         <div id="mapKeyNotice" class="map-key-notice" hidden>
           <div class="notice-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg></div>
-          <strong>کلید Google Maps هنوز تنظیم نشده</strong>
-          <span>برای نمایش نقشه در Vercel، متغیر <code>GOOGLE_MAPS_API_KEY</code> را تنظیم کنید. تا آن زمان می‌توانید منابع را با واردکردن مختصات ثبت کنید.</span>
+          <strong>بارگیری نقشه ناموفق بود</strong>
+          <span>اتصال به سرویس نقشه برقرار نشد. می‌توانید منبع را با مختصات ثبت کنید و بعداً دوباره تلاش کنید.</span>
           <button class="outline-button" id="addWithCoordinates" type="button">ثبت منبع با مختصات</button>
         </div>
         <div class="map-legend" id="mapLegend">
@@ -133,13 +135,12 @@
           <div class="legend-scale"><span>۱۰</span><i></i><span>۱</span><i></i><span>۰٫۱ µg/m³</span></div>
           <small>مرزهای نمایشی مدل هستند، نه حدود مجاز یا پایش واقعی.</small>
         </div>
-        <div class="map-attribution">نقشه: Google Maps · هواشناسی: Open-Meteo</div>
       </section>
     </main>
 
     <footer class="app-footer">
       <span>نسخهٔ غربالگری — برای تصمیم‌گیری مقرراتی یا ایمنی عملیاتی کافی نیست.</span>
-      <span>دادهٔ هواشناسی Open-Meteo · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">منبع و انتساب</a></span>
+      <span>نقشه: Google Maps یا OpenStreetMap · هواشناسی: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></span>
     </footer>
   </div>
 

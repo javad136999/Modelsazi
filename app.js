@@ -12,7 +12,7 @@ const KINDS = {
 };
 const state = {
   sources: readSources(), weather: null, map: null, mapReady: false, placing: false,
-  markers: new Map(), plumePolygons: [], mapType: 'roadmap', toastTimer: null
+  markers: new Map(), plumePolygons: [], mapType: 'roadmap', mapProvider: null, toastTimer: null
 };
 const $ = (selector) => document.querySelector(selector);
 
@@ -83,28 +83,56 @@ function bindControls() {
 async function loadMap() {
   try {
     const response = await fetch('/api/config', { headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error('config');
+    if (!response.ok) { initOpenStreetMap(); return; }
     const config = await response.json();
-    if (!config.googleMapsApiKey) { showMapNotice('key'); return; }
+    if (!config.googleMapsApiKey) { initOpenStreetMap(); return; }
     window.initAirplumeMap = initMap;
     const script = document.createElement('script');
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(config.googleMapsApiKey)}&callback=initAirplumeMap&v=weekly`;
     script.async = true; script.defer = true;
-    script.onerror = () => showMapNotice('load');
+    script.onerror = initOpenStreetMap;
     document.head.appendChild(script);
   } catch {
-    showMapNotice('service');
+    initOpenStreetMap();
   }
 }
 function showMapNotice(reason) {
   $('#mapKeyNotice').hidden = false;
   $('#placeSourceButton').disabled = true;
-  $('#mapStatus').textContent = reason === 'key' ? 'کلید نقشه تنظیم نشده' : 'نقشه در دسترس نیست';
-  if (reason === 'load') $('#mapKeyNotice strong').textContent = 'بارگذاری Google Maps ناموفق بود';
-  if (reason === 'service') $('#mapKeyNotice strong').textContent = 'تنظیمات نقشه در دسترس نیست';
+  $('#mapStatus').textContent = 'نقشه در دسترس نیست';
+  $('#mapKeyNotice strong').textContent = reason === 'library' ? 'کتابخانهٔ نقشه بارگیری نشد' : 'بارگیری نقشه ناموفق بود';
+}
+function handleMapClick(position) {
+  if (!state.placing) return;
+  state.placing = false; $('#placeSourceButton').classList.remove('placing');
+  $('#mapStatus').textContent = state.mapProvider === 'google' ? 'موقعیت عسلویه · Google Maps' : 'عسلویه · OpenStreetMap';
+  openSourceDialog(null, position);
+}
+function finishMapInitialization(label) {
+  state.mapReady = true;
+  $('#mapKeyNotice').hidden = true;
+  $('#placeSourceButton').disabled = false;
+  $('#mapStatus').textContent = label;
+  renderSources(); drawModel();
+}
+function initOpenStreetMap() {
+  if (state.mapReady) return;
+  if (!window.L) { showMapNotice('library'); return; }
+  state.mapProvider = 'leaflet';
+  state.map = L.map('map', { center: [CITY.lat, CITY.lng], zoom: 11, scrollWheelZoom: true, attributionControl: true });
+  state.map.attributionControl.setPosition('bottomleft');
+  const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>'
+  }).addTo(state.map);
+  tiles.on('tileerror', () => { $('#mapStatus').textContent = 'دریافت زمینهٔ نقشه ناموفق بود'; });
+  state.map.on('click', (event) => handleMapClick({ lat: event.latlng.lat, lng: event.latlng.lng }));
+  finishMapInitialization('عسلویه · OpenStreetMap');
 }
 function initMap() {
-  if (!window.google?.maps) { showMapNotice('load'); return; }
+  if (!window.google?.maps) { initOpenStreetMap(); return; }
+  if (state.mapReady) return;
+  state.mapProvider = 'google';
   state.map = new google.maps.Map($('#map'), {
     center: CITY, zoom: 11, mapTypeId: state.mapType, mapTypeControl: false,
     streetViewControl: false, fullscreenControl: false, clickableIcons: false,
@@ -117,17 +145,8 @@ function initMap() {
       { featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{ color: '#c8d3ce' }] }
     ]
   });
-  state.mapReady = true;
-  state.map.addListener('click', (event) => {
-    if (!state.placing) return;
-    state.placing = false; $('#placeSourceButton').classList.remove('placing');
-    $('#mapStatus').textContent = 'آمادهٔ نمایش';
-    openSourceDialog(null, { lat: event.latLng.lat(), lng: event.latLng.lng() });
-  });
-  $('#mapKeyNotice').hidden = true;
-  $('#placeSourceButton').disabled = false;
-  $('#mapStatus').textContent = 'موقعیت عسلویه';
-  renderSources(); drawModel();
+  state.map.addListener('click', (event) => handleMapClick({ lat: event.latLng.lat(), lng: event.latLng.lng() }));
+  finishMapInitialization('موقعیت عسلویه · Google Maps');
 }
 
 async function refreshWeather() {
@@ -163,13 +182,24 @@ function windName(degrees) {
 }
 function drawWindArrow() {
   if (!state.mapReady || !state.weather) return;
-  if (state.windMarker) state.windMarker.setMap(null);
+  if (state.windMarker) {
+    if (state.mapProvider === 'google') state.windMarker.setMap(null);
+    else state.windMarker.remove();
+  }
   const downwind = (Number(state.weather.wind_direction_10m) + 180) % 360;
-  state.windMarker = new google.maps.Marker({
-    map: state.map, position: { lat: CITY.lat + 0.012, lng: CITY.lng },
-    title: `جهت وزش باد ${fmt(downwind, 0)} درجه`, zIndex: 100,
-    icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 5, strokeColor: '#13766f', strokeWeight: 2, fillColor: '#d9ef78', fillOpacity: 1, rotation: downwind }
-  });
+  if (state.mapProvider === 'google') {
+    state.windMarker = new google.maps.Marker({
+      map: state.map, position: { lat: CITY.lat + 0.012, lng: CITY.lng },
+      title: `جهت وزش باد ${fmt(downwind, 0)} درجه`, zIndex: 100,
+      icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 5, strokeColor: '#13766f', strokeWeight: 2, fillColor: '#d9ef78', fillOpacity: 1, rotation: downwind }
+    });
+  } else {
+    const icon = L.divIcon({
+      className: 'wind-arrow-icon', iconSize: [24, 24], iconAnchor: [12, 12],
+      html: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 5 21l7-4 7 4z" fill="#d9ef78" stroke="#13766f" stroke-width="1.8" transform="rotate(${downwind} 12 12)"/></svg>`
+    });
+    state.windMarker = L.marker([CITY.lat + 0.012, CITY.lng], { icon, interactive: false, zIndexOffset: 100 }).addTo(state.map);
+  }
 }
 
 function renderSources() {
@@ -211,34 +241,61 @@ function kindSvg(kind) {
 function renderMarkers() {
   if (!state.mapReady) return;
   const liveIds = new Set(state.sources.map((source) => source.id));
-  for (const [id, marker] of state.markers) if (!liveIds.has(id)) { marker.setMap(null); state.markers.delete(id); }
+  for (const [id, marker] of state.markers) if (!liveIds.has(id)) {
+    if (state.mapProvider === 'google') marker.setMap(null); else marker.remove();
+    state.markers.delete(id);
+  }
   state.sources.forEach((source) => {
     const tint = (source.emissions.find((e) => e.pollutant === pollutantFilter()) || {}).pollutant;
     const color = POLLUTANTS[tint]?.color || '#13766f';
     let marker = state.markers.get(source.id);
     if (!marker) {
-      marker = new google.maps.Marker({ map: state.map, position: { lat: source.lat, lng: source.lng }, title: `${source.name} · ${KINDS[source.kind]}`, zIndex: 20 });
-      marker.addListener('click', () => openSourceDialog(state.sources.find((s) => s.id === source.id)));
+      if (state.mapProvider === 'google') {
+        marker = new google.maps.Marker({ map: state.map, position: { lat: source.lat, lng: source.lng }, title: `${source.name} · ${KINDS[source.kind]}`, zIndex: 20 });
+        marker.addListener('click', () => openSourceDialog(state.sources.find((s) => s.id === source.id)));
+      } else {
+        marker = L.circleMarker([source.lat, source.lng], { radius: 8, fillColor: color, fillOpacity: 1, color: '#fff', weight: 2.5, title: `${source.name} · ${KINDS[source.kind]}` }).addTo(state.map);
+        marker.on('click', () => openSourceDialog(state.sources.find((s) => s.id === source.id)));
+      }
       state.markers.set(source.id, marker);
     }
-    marker.setPosition({ lat: source.lat, lng: source.lng });
-    marker.setIcon({ path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: color, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2.5 });
+    if (state.mapProvider === 'google') {
+      marker.setPosition({ lat: source.lat, lng: source.lng });
+      marker.setIcon({ path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: color, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2.5 });
+    } else {
+      marker.setLatLng([source.lat, source.lng]);
+      marker.setStyle({ fillColor: color });
+    }
   });
 }
 function focusSource(source) {
-  if (!state.mapReady) { toast('پس از تنظیم کلید Google Maps، موقعیت روی نقشه نمایش داده می‌شود.'); return; }
-  state.map.panTo({ lat: source.lat, lng: source.lng }); state.map.setZoom(Math.max(state.map.getZoom(), 13));
-  state.markers.get(source.id)?.setAnimation(google.maps.Animation.BOUNCE);
-  setTimeout(() => state.markers.get(source.id)?.setAnimation(null), 800);
+  if (!state.mapReady) { toast('نقشه بارگیری نشده است؛ مختصات منبع همچنان قابل مشاهده است.'); return; }
+  if (state.mapProvider === 'google') {
+    state.map.panTo({ lat: source.lat, lng: source.lng }); state.map.setZoom(Math.max(state.map.getZoom(), 13));
+    state.markers.get(source.id)?.setAnimation(google.maps.Animation.BOUNCE);
+    setTimeout(() => state.markers.get(source.id)?.setAnimation(null), 800);
+  } else {
+    state.map.panTo([source.lat, source.lng]); state.map.setZoom(Math.max(state.map.getZoom(), 13));
+    const marker = state.markers.get(source.id); marker?.setRadius(11);
+    setTimeout(() => marker?.setRadius(8), 800);
+  }
 }
 function zoomToSources() {
   if (!state.mapReady) return;
-  if (!state.sources.length) { state.map.setCenter(CITY); state.map.setZoom(11); return; }
-  const bounds = new google.maps.LatLngBounds(); state.sources.forEach((s) => bounds.extend({ lat: s.lat, lng: s.lng }));
-  state.map.fitBounds(bounds, 70); if (state.sources.length === 1) state.map.setZoom(13);
+  if (!state.sources.length) {
+    if (state.mapProvider === 'google') { state.map.setCenter(CITY); state.map.setZoom(11); }
+    else state.map.setView([CITY.lat, CITY.lng], 11);
+    return;
+  }
+  if (state.mapProvider === 'google') {
+    const bounds = new google.maps.LatLngBounds(); state.sources.forEach((s) => bounds.extend({ lat: s.lat, lng: s.lng }));
+    state.map.fitBounds(bounds, 70); if (state.sources.length === 1) state.map.setZoom(13);
+  } else if (state.sources.length === 1) state.map.setView([state.sources[0].lat, state.sources[0].lng], 13);
+  else state.map.fitBounds(state.sources.map((s) => [s.lat, s.lng]), { padding: [70, 70] });
 }
 function toggleMapType() {
   if (!state.mapReady) return;
+  if (state.mapProvider !== 'google') { toast('نمای ماهواره‌ای فقط با کلید Google Maps در دسترس است.'); return; }
   state.mapType = state.mapType === 'roadmap' ? 'satellite' : 'roadmap'; state.map.setMapTypeId(state.mapType);
 }
 
@@ -335,7 +392,12 @@ function contourPath(source, bearing, threshold, wind) {
   const origin = coordinateAt(source, bearing, 30, 0);
   return [origin, ...plus, ...minus.reverse(), origin];
 }
-function clearPolygons() { state.plumePolygons.forEach((polygon) => polygon.setMap(null)); state.plumePolygons = []; }
+function clearPolygons() {
+  state.plumePolygons.forEach((polygon) => {
+    if (state.mapProvider === 'google') polygon.setMap(null); else polygon.remove();
+  });
+  state.plumePolygons = [];
+}
 function drawModel() {
   updateReadout(); renderMarkers();
   if (!state.mapReady) return;
@@ -353,7 +415,9 @@ function drawModel() {
     bands.forEach((band) => {
       const path = contourPath(source, bearing, band.threshold, wind);
       if (!path) return;
-      const polygon = new google.maps.Polygon({ map: state.map, paths: path, strokeColor: band.color, strokeOpacity: 0.7, strokeWeight: 1, fillColor: band.color, fillOpacity: band.opacity, clickable: false, zIndex: 1 });
+      const polygon = state.mapProvider === 'google'
+        ? new google.maps.Polygon({ map: state.map, paths: path, strokeColor: band.color, strokeOpacity: 0.7, strokeWeight: 1, fillColor: band.color, fillOpacity: band.opacity, clickable: false, zIndex: 1 })
+        : L.polygon(path.map((point) => [point.lat, point.lng]), { color: band.color, opacity: 0.7, weight: 1, fillColor: band.color, fillOpacity: band.opacity, interactive: false, bubblingMouseEvents: false }).addTo(state.map);
       state.plumePolygons.push(polygon);
     });
   });

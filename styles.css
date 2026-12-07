@@ -5,3 +5,5 @@
 @media(max-width:430px){.topbar{padding:11px 12px}.brand-lockup{gap:9px}.brand-lockup h1{font-size:13px}.brand-mark{width:38px;height:38px;border-radius:11px}.brand-mark svg{width:29px}.mode-pill{font-size:9px}.map-stage{height:420px;min-height:420px}.map-caption{gap:6px;padding:8px 9px}.map-caption small{display:none}.map-legend{width:190px}.source-dialog form{padding:17px}.form-grid{gap:10px}.wind-summary{gap:11px}}
 
 .dialog-spacer{flex:1}.danger-button{min-height:37px;padding:0 12px;border:1px solid #f0d2ca;border-radius:9px;background:#fff7f4;color:#b25745;font-family:inherit;font-size:10px;font-weight:600;cursor:pointer}.danger-button:hover{background:#fff0eb;border-color:#dfa99c}.danger-button[hidden]{display:none}
+
+.wind-arrow-icon{background:transparent;border:0}.wind-arrow-icon svg{display:block;overflow:visible}

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const params = new URLSearchParams({ latitude: '27.47466', longitude: '52.61222', current: 'temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,cloud_cover,pressure_msl', wind_speed_unit: 'ms', timezone: 'auto' });
 
 async function weather(res) {
@@ -26,7 +26,8 @@ const server = createServer(async (req, res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
   if (pathname === '/api/config') return json(res, 200, { googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '' });
   if (pathname === '/api/weather') return weather(res);
-  const requested = pathname === '/' ? 'index.html' : decodeURIComponent(pathname.slice(1));
+  const relative = decodeURIComponent(pathname.slice(1));
+  const requested = pathname.startsWith('/vendor/leaflet/') ? `node_modules/leaflet/dist/${relative.slice('vendor/leaflet/'.length)}` : (pathname === '/' ? 'index.html' : relative);
   const file = resolve(root, requested);
   if (!file.startsWith(root + sep) && file !== root) return json(res, 403, { error: 'Forbidden' });
   try {
