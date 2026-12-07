@@ -12,7 +12,10 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'روش درخواست پشتیبانی نمی‌شود.' });
   }
   const apiKey = process.env.OPEN_METEO_API_KEY;
-  const evaluation = process.env.OPEN_METEO_ALLOW_EVALUATION === 'true';
+  const evaluationOverride = process.env.OPEN_METEO_ALLOW_EVALUATION;
+  // Owner-approved non-commercial demo default; set false to disable public evaluation access.
+  const evaluation = evaluationOverride === 'true'
+    || (!apiKey && evaluationOverride !== 'false');
   if (!apiKey && !evaluation) {
     return res.status(503).json({
       code: 'commercial_license_required',
@@ -27,7 +30,7 @@ export default async function handler(req, res) {
     if (!upstream.ok || payload.error) {
       return res.status(upstream.status >= 400 ? upstream.status : 502).json({ error: payload.reason || payload.error || 'دریافت دادهٔ هواشناسی ناموفق بود.' });
     }
-    return res.status(200).json({ current: payload.current, units: payload.current_units, time: payload.current?.time, coordinates: { latitude: payload.latitude, longitude: payload.longitude }, source: 'Open-Meteo' });
+    return res.status(200).json({ current: payload.current, units: payload.current_units, time: payload.current?.time, coordinates: { latitude: payload.latitude, longitude: payload.longitude }, source: 'Open-Meteo', licenseMode: apiKey ? 'commercial' : 'evaluation' });
   } catch {
     return res.status(502).json({ error: 'ارتباط با سرویس هواشناسی برقرار نشد. بعداً دوباره تلاش کنید.' });
   }

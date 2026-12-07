@@ -8,7 +8,9 @@ const params = new URLSearchParams({ latitude: '27.47466', longitude: '52.61222'
 
 async function weather(res) {
   const apiKey = process.env.OPEN_METEO_API_KEY;
-  const evaluation = process.env.OPEN_METEO_ALLOW_EVALUATION === 'true';
+  const evaluationOverride = process.env.OPEN_METEO_ALLOW_EVALUATION;
+  const evaluation = evaluationOverride === 'true'
+    || (!apiKey && evaluationOverride !== 'false');
   if (!apiKey && !evaluation) return json(res, 503, { code: 'commercial_license_required', error: 'برای استفادهٔ عملیاتی تجاری، کلید طرح تجاری Open-Meteo را در OPEN_METEO_API_KEY تنظیم کنید. حالت رایگان فقط برای ارزیابی و نمونه‌سازی غیرتجاری است.' });
   const endpoint = apiKey ? 'https://customer-api.open-meteo.com/v1/forecast' : 'https://api.open-meteo.com/v1/forecast';
   if (apiKey) params.set('apikey', apiKey);
@@ -16,7 +18,7 @@ async function weather(res) {
     const response = await fetch(`${endpoint}?${params.toString()}`, { headers: { Accept: 'application/json' } });
     const data = await response.json();
     if (!response.ok || data.error) return json(res, response.status || 502, { error: data.reason || data.error || 'دریافت هواشناسی ناموفق بود.' });
-    return json(res, 200, { current: data.current, units: data.current_units, time: data.current?.time, coordinates: { latitude: data.latitude, longitude: data.longitude }, source: 'Open-Meteo' });
+    return json(res, 200, { current: data.current, units: data.current_units, time: data.current?.time, coordinates: { latitude: data.latitude, longitude: data.longitude }, source: 'Open-Meteo', licenseMode: apiKey ? 'commercial' : 'evaluation' });
   } catch { return json(res, 502, { error: 'ارتباط با سرویس هواشناسی برقرار نشد.' }); }
 }
 function json(res, status, body) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); }
