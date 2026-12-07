@@ -9,3 +9,5 @@
 .wind-arrow-icon{background:transparent;border:0}.wind-arrow-icon svg{display:block;overflow:visible}
 
 .brand-mark img{width:84%;height:84%;object-fit:contain;display:block}
+
+.map-legend .legend-scale{direction:ltr;display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:8px 0 5px}.legend-scale-labels{display:flex;justify-content:space-between;direction:ltr}.legend-scale-labels span{font-size:8px;white-space:nowrap}.map-legend .legend-scale i{flex:0 0 auto;width:100%;height:7px;background:linear-gradient(90deg,#499eb9 0%,#4cb89d 35%,#eec353 60%,#f18b48 80%,#d75249 100%);border-radius:9px}.map-legend .plume-swatch{background:linear-gradient(135deg,#499eb9,#4cb89d,#eec353,#d75249)}

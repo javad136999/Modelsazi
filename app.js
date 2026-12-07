@@ -12,7 +12,7 @@ const KINDS = {
 };
 const state = {
   sources: readSources(), weather: null, map: null, mapReady: false, placing: false,
-  markers: new Map(), plumePolygons: [], mapType: 'roadmap', mapProvider: null, toastTimer: null
+  markers: new Map(), plumeOverlay: null, mapType: 'roadmap', mapProvider: null, toastTimer: null
 };
 const $ = (selector) => document.querySelector(selector);
 
@@ -379,49 +379,140 @@ function coordinateAt(source, downwindBearing, along, cross) {
   const lng = source.lng + east / (111320 * Math.cos(source.lat * Math.PI / 180));
   return { lat, lng };
 }
-function contourPath(source, bearing, threshold, wind) {
-  const plus = [], minus = [];
-  for (let x = 80; x <= 5000; x += 80) {
-    const center = centerlineGroundUgM3(selectedRate(source), wind, source.heightM, x);
-    if (center <= threshold) continue;
-    const width = sigmaY(x) * Math.sqrt(2 * Math.log(center / threshold));
-    if (!Number.isFinite(width) || width < 3) continue;
-    plus.push(coordinateAt(source, bearing, x, width));
-    minus.push(coordinateAt(source, bearing, x, -width));
-  }
-  if (plus.length < 2) return null;
-  const origin = coordinateAt(source, bearing, 30, 0);
-  return [origin, ...plus, ...minus.reverse(), origin];
-}
-function clearPolygons() {
-  state.plumePolygons.forEach((polygon) => {
-    if (state.mapProvider === 'google') polygon.setMap(null); else polygon.remove();
+function plumeBounds(sources, bearing) {
+  let south = Infinity, north = -Infinity, west = Infinity, east = -Infinity;
+  sources.forEach((source) => {
+    [-800, 8000].forEach((along) => [-5500, 5500].forEach((cross) => {
+      const point = coordinateAt(source, bearing, along, cross);
+      south = Math.min(south, point.lat); north = Math.max(north, point.lat);
+      west = Math.min(west, point.lng); east = Math.max(east, point.lng);
+    }));
   });
-  state.plumePolygons = [];
+  const latPadding = 0.0018;
+  const lngPadding = latPadding / Math.max(0.2, Math.cos(((south + north) / 2) * Math.PI / 180));
+  return { south: south - latPadding, north: north + latPadding, west: west - lngPadding, east: east + lngPadding };
+}
+function plumeColor(value) {
+  if (value < 0.1) return [0, 0, 0, 0];
+  const stops = [
+    [-1, [73, 158, 185]], [-0.4, [76, 184, 157]], [0, [238, 195, 83]],
+    [0.48, [241, 139, 72]], [1, [215, 82, 73]]
+  ];
+  const logValue = Math.max(-1, Math.min(1, Math.log10(value)));
+  let i = 0;
+  while (i < stops.length - 2 && logValue > stops[i + 1][0]) i++;
+  const [lowX, lowColor] = stops[i], [highX, highColor] = stops[i + 1];
+  const t = Math.max(0, Math.min(1, (logValue - lowX) / (highX - lowX)));
+  const alpha = Math.round(34 + 126 * Math.max(0, Math.min(1, (logValue + 1) / 2)));
+  return [
+    Math.round(lowColor[0] + (highColor[0] - lowColor[0]) * t),
+    Math.round(lowColor[1] + (highColor[1] - lowColor[1]) * t),
+    Math.round(lowColor[2] + (highColor[2] - lowColor[2]) * t), alpha
+  ];
+}
+function drawIsolines(context, values, masks, width, height, threshold, color, lineWidth) {
+  context.beginPath();
+  const edges = [[0, 1], [1, 2], [2, 3], [3, 0]];
+  for (let y = 0; y < height - 1; y++) for (let x = 0; x < width - 1; x++) {
+    const i0 = y * width + x, i1 = i0 + 1, i3 = (y + 1) * width + x, i2 = i3 + 1;
+    if (Math.max(masks[i0], masks[i1], masks[i2], masks[i3]) < 0.025) continue;
+    const corners = [
+      { x, y, value: values[i0] },
+      { x: x + 1, y, value: values[i1] },
+      { x: x + 1, y: y + 1, value: values[i2] },
+      { x, y: y + 1, value: values[i3] }
+    ];
+    const hits = [];
+    edges.forEach(([a, b]) => {
+      const ca = corners[a], cb = corners[b];
+      if ((ca.value >= threshold) === (cb.value >= threshold)) return;
+      const fraction = (threshold - ca.value) / (cb.value - ca.value);
+      hits.push({ x: ca.x + (cb.x - ca.x) * fraction, y: ca.y + (cb.y - ca.y) * fraction });
+    });
+    if (hits.length === 2) {
+      context.moveTo(hits[0].x, hits[0].y); context.lineTo(hits[1].x, hits[1].y);
+    } else if (hits.length === 4) {
+      const centerInside = corners.reduce((sum, point) => sum + point.value, 0) / 4 >= threshold;
+      const pairs = centerInside ? [[0, 3], [1, 2]] : [[0, 1], [2, 3]];
+      pairs.forEach(([a, b]) => { context.moveTo(hits[a].x, hits[a].y); context.lineTo(hits[b].x, hits[b].y); });
+    }
+  }
+  context.strokeStyle = color; context.lineWidth = lineWidth; context.lineCap = 'round'; context.lineJoin = 'round'; context.stroke();
+}
+function buildPlumeImage(activeSources, bearing, wind, bounds) {
+  const midLat = (bounds.south + bounds.north) / 2;
+  const widthMeters = (bounds.east - bounds.west) * 111320 * Math.cos(midLat * Math.PI / 180);
+  const heightMeters = (bounds.north - bounds.south) * 111320;
+  const ratio = Math.sqrt(Math.max(0.25, widthMeters / Math.max(1, heightMeters)));
+  const width = Math.max(240, Math.min(520, Math.round(420 * ratio)));
+  const height = Math.max(240, Math.min(520, Math.round(420 / ratio)));
+  const values = new Float32Array(width * height);
+  const masks = new Float32Array(width * height);
+  const theta = bearing * Math.PI / 180;
+  const sin = Math.sin(theta), cos = Math.cos(theta);
+  for (let y = 0; y < height; y++) {
+    const lat = bounds.north - (y / (height - 1)) * (bounds.north - bounds.south);
+    for (let x = 0; x < width; x++) {
+      const lng = bounds.west + (x / (width - 1)) * (bounds.east - bounds.west);
+      let total = 0, visualMask = 0;
+      activeSources.forEach(({ source, rate }) => {
+        const east = (lng - source.lng) * 111320 * Math.cos(source.lat * Math.PI / 180);
+        const north = (lat - source.lat) * 111320;
+        const along = east * sin + north * cos;
+        if (along <= 0) return;
+        const cross = east * cos - north * sin;
+        const sy = sigmaY(along);
+        if (sy <= 0) return;
+        const center = centerlineGroundUgM3(rate, wind, source.heightM, along);
+        total += center * Math.exp(-(cross * cross) / (2 * sy * sy));
+        const streamHalfWidth = 200 + Math.min(500, along * 0.065);
+        visualMask = Math.max(visualMask, Math.exp(-Math.pow(Math.abs(cross) / streamHalfWidth, 2.5)));
+      });
+      const index = y * width + x;
+      values[index] = Math.min(1e9, Number.isFinite(total) ? total : 1e9);
+      masks[index] = visualMask;
+    }
+  }
+  const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(width, height);
+  for (let i = 0; i < values.length; i++) {
+    const color = plumeColor(values[i]);
+    image.data.set([color[0], color[1], color[2], Math.round(color[3] * masks[i])], i * 4);
+  }
+  context.putImageData(image, 0, 0);
+  drawIsolines(context, values, masks, width, height, 0.1, 'rgba(255,255,255,.42)', 0.8);
+  drawIsolines(context, values, masks, width, height, 1, 'rgba(255,255,255,.74)', 1.1);
+  drawIsolines(context, values, masks, width, height, 10, 'rgba(101,45,35,.76)', 1.35);
+  return canvas.toDataURL('image/png');
+}
+function clearPlumeOverlay() {
+  if (!state.plumeOverlay) return;
+  if (state.mapProvider === 'google') state.plumeOverlay.setMap(null);
+  else state.plumeOverlay.remove();
+  state.plumeOverlay = null;
 }
 function drawModel() {
   updateReadout(); renderMarkers();
   if (!state.mapReady) return;
-  clearPolygons();
+  clearPlumeOverlay();
   const wind = Number(state.weather?.wind_speed_10m), from = Number(state.weather?.wind_direction_10m);
-  if (!Number.isFinite(wind) || wind < 0.5 || !Number.isFinite(from)) return;
+  const activeSources = state.sources.map((source) => ({ source, rate: selectedRate(source) })).filter((item) => item.rate > 0);
+  if (!Number.isFinite(wind) || wind < 0.5 || !Number.isFinite(from) || !activeSources.length) { drawWindArrow(); return; }
   const bearing = (from + 180) % 360;
-  const bands = [
-    { threshold: 0.1, color: '#6ca99b', opacity: 0.19 },
-    { threshold: 1, color: '#e5ae55', opacity: 0.2 },
-    { threshold: 10, color: '#d46d52', opacity: 0.25 }
-  ];
-  state.sources.forEach((source) => {
-    if (selectedRate(source) <= 0) return;
-    bands.forEach((band) => {
-      const path = contourPath(source, bearing, band.threshold, wind);
-      if (!path) return;
-      const polygon = state.mapProvider === 'google'
-        ? new google.maps.Polygon({ map: state.map, paths: path, strokeColor: band.color, strokeOpacity: 0.7, strokeWeight: 1, fillColor: band.color, fillOpacity: band.opacity, clickable: false, zIndex: 1 })
-        : L.polygon(path.map((point) => [point.lat, point.lng]), { color: band.color, opacity: 0.7, weight: 1, fillColor: band.color, fillOpacity: band.opacity, interactive: false, bubblingMouseEvents: false }).addTo(state.map);
-      state.plumePolygons.push(polygon);
-    });
-  });
+  const bounds = plumeBounds(activeSources.map((item) => item.source), bearing);
+  const imageUrl = buildPlumeImage(activeSources, bearing, wind, bounds);
+  if (state.mapProvider === 'google') {
+    const mapBounds = new google.maps.LatLngBounds(
+      { lat: bounds.south, lng: bounds.west }, { lat: bounds.north, lng: bounds.east }
+    );
+    state.plumeOverlay = new google.maps.GroundOverlay(imageUrl, mapBounds, { opacity: 0.88 });
+    state.plumeOverlay.setMap(state.map);
+  } else {
+    state.plumeOverlay = L.imageOverlay(imageUrl, [[bounds.south, bounds.west], [bounds.north, bounds.east]], {
+      opacity: 0.88, interactive: false, alt: 'نقشهٔ غلظت غربالگری، همسو با جهت باد'
+    }).addTo(state.map);
+  }
   drawWindArrow();
 }
 
